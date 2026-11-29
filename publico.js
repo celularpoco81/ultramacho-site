@@ -99,3 +99,25 @@ function paginaConvite(tipo) {
   root.appendChild(c);
   if (android && !q.get('semapp')) setTimeout(function () { location.href = a.href; }, 400);
 }
+
+// Página genérica "abrir no app": ?p=<caminho do app>&t=<título>. Ex.: p=desafio/<id>, p=live/<id>, p=treino/importar?codigo=X.
+function paginaAbrir() {
+  var q = new URLSearchParams(location.search);
+  var p = (q.get('p') || '').replace(/^\/+/, '');
+  if (!/^[a-z-]+(\/[A-Za-z0-9-]+)*(\?[A-Za-z0-9=&_.%-]*)?$/.test(p)) { var r = document.getElementById('app'); topo(r); erro(r, 'Link inválido', 'Peça um novo link para quem te convidou.'); return; }
+  abrirCaminho(p, (q.get('t') || '').slice(0, 80) || 'Convite do Ultramacho', q.get('semapp'));
+}
+function abrirCaminho(caminho, titulo, semapp) {
+  var root = document.getElementById('app'); topo(root);
+  var c = el('div', 'card');
+  c.appendChild(el('h1', null, titulo));
+  c.appendChild(el('p', 'sub', 'Toque no botão para abrir no app Ultramacho.'));
+  var android = /android/i.test(navigator.userAgent);
+  var volta = location.href + (location.search ? '&' : '?') + 'semapp=1';
+  var a = el('a', 'btn', 'Abrir no app');
+  a.href = android ? 'intent://' + caminho + '#Intent;scheme=ultramacho;package=br.com.ultramacho.app;S.browser_fallback_url=' + encodeURIComponent(volta) + ';end' : 'ultramacho://' + caminho;
+  c.appendChild(a);
+  c.appendChild(el('p', 'sub', semapp ? 'Parece que o app ainda não está instalado neste celular. O Ultramacho está em teste: peça o arquivo de instalação (APK) para quem te convidou.' : 'Ainda não tem o app? Ele está em teste: peça o arquivo de instalação (APK) para quem te convidou.'));
+  root.appendChild(c);
+  if (android && !semapp) setTimeout(function () { location.href = a.href; }, 400);
+}
