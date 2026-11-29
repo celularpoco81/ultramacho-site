@@ -78,3 +78,24 @@ function paginaPost() {
     root.appendChild(c); cta(root);
   }).catch(function () { erro(root, 'Sem conexão', 'Não deu para carregar agora. Tente de novo em instantes.'); });
 }
+
+// Convite (grupo): abre o app no Android pelo "intent" (com volta para esta página se o app não estiver instalado).
+function paginaConvite(tipo) {
+  var root = document.getElementById('app'); topo(root);
+  var q = new URLSearchParams(location.search);
+  var id = (q.get('id') || '').replace(/[^0-9a-f-]/gi, '');
+  var nome = (q.get('n') || '').slice(0, 80);
+  var c = el('div', 'card');
+  if (!id) { erro(root, 'Convite inválido', 'Peça um novo link para quem te convidou.'); return; }
+  c.appendChild(el('h1', null, nome ? 'Convite para o grupo "' + nome + '"' : 'Convite para um grupo'));
+  c.appendChild(el('p', 'sub', 'Toque no botão para abrir o grupo no app Ultramacho e entrar.'));
+  var caminho = tipo + '/' + id;
+  var android = /android/i.test(navigator.userAgent);
+  var a = el('a', 'btn', 'Abrir no app');
+  a.href = android ? 'intent://' + caminho + '#Intent;scheme=ultramacho;package=br.com.ultramacho.app;S.browser_fallback_url=' + encodeURIComponent(location.href + '&semapp=1') + ';end' : 'ultramacho://' + caminho;
+  c.appendChild(a);
+  if (q.get('semapp')) c.appendChild(el('p', 'sub', 'Parece que o app ainda não está instalado neste celular. O Ultramacho está em teste: peça o arquivo de instalação (APK) para quem te convidou.'));
+  else c.appendChild(el('p', 'sub', 'Ainda não tem o app? Ele está em teste: peça o arquivo de instalação (APK) para quem te convidou.'));
+  root.appendChild(c);
+  if (android && !q.get('semapp')) setTimeout(function () { location.href = a.href; }, 400);
+}
