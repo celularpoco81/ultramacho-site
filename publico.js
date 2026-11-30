@@ -121,3 +121,47 @@ function abrirCaminho(caminho, titulo, semapp) {
   root.appendChild(c);
   if (android && !semapp) setTimeout(function () { location.href = a.href; }, 400);
 }
+
+// Vitrine do profissional ou da página (Espaço/Marca): pro.html?u=<usuario>. Só campos públicos de perfis aprovados.
+var ROTULO_SELO = { treinador: 'Treinador', espaco: 'Espaço', criador: 'Criador', marca: 'Marca', saude: 'Saúde' };
+var ROTULO_ESP = { nutricionista: 'Nutricionista', nutrologo: 'Nutrólogo', medico_esporte: 'Médico do esporte', fisioterapeuta: 'Fisioterapeuta', psicologo_esporte: 'Psicólogo do esporte' };
+var ROTULO_ATENDE = { online: 'Atende online', presencial: 'Atende presencial', ambos: 'Atende online e presencial' };
+function paginaPro() {
+  var root = document.getElementById('app'); topo(root);
+  var u = (new URLSearchParams(location.search).get('u') || '').replace(/^@/, '');
+  if (!u) return erro(root, 'Perfil não informado', 'Use o link compartilhado pelo profissional.');
+  get(API + '?tipo=pro&u=' + encodeURIComponent(u)).then(function (r) {
+    if (!r.ok) return erro(root, 'Perfil não encontrado', 'Esse perfil profissional não existe ou não está ativo.');
+    var p = r.j.pro; document.title = p.nome + ' (@' + p.usuario + ') · Ultramacho';
+    var c = el('div', 'card');
+    if (p.capa) { var cp = el('img', 'capa'); cp.src = p.capa; cp.alt = ''; c.appendChild(cp); }
+    var h = el('div', 'head'); h.appendChild(avatar(p.nome, p.foto));
+    var w = el('div'); w.appendChild(el('h1', null, p.nome));
+    var nota = p.avaliacoes && p.avaliacoes.media ? ' · ★ ' + String(p.avaliacoes.media).replace('.', ',') + ' (' + p.avaliacoes.total + ')' : '';
+    w.appendChild(el('p', 'sub', '@' + p.usuario + nota)); h.appendChild(w); c.appendChild(h);
+    var selos = el('div', 'chips');
+    (p.selos || []).forEach(function (s) { selos.appendChild(el('span', 'chip', ROTULO_SELO[s] || s)); });
+    (p.especialidades || []).forEach(function (s) { selos.appendChild(el('span', 'chip', ROTULO_ESP[s] || s)); });
+    if (selos.childNodes.length) c.appendChild(selos);
+    if (p.apresentacao || p.bio) c.appendChild(el('p', 'texto', p.apresentacao || p.bio));
+    var info = [];
+    if (p.esportes && p.esportes.length) info.push(p.esportes.join(' · '));
+    if (p.atende && ROTULO_ATENDE[p.atende]) info.push(ROTULO_ATENDE[p.atende]);
+    if (p.endereco) info.push(p.endereco); else if (p.regiao) info.push('Região: ' + p.regiao);
+    if (p.preco) info.push(p.preco);
+    info.forEach(function (t) { c.appendChild(el('p', 'sub', t)); });
+    var links = el('div', 'acoes');
+    if (p.whatsapp) { var wa = el('a', 'btn', 'Falar no WhatsApp'); wa.href = 'https://wa.me/' + p.whatsapp; wa.rel = 'noopener'; links.appendChild(wa); }
+    if (p.instagram) { var ig = el('a', 'btn sec', 'Instagram'); ig.href = 'https://instagram.com/' + String(p.instagram).replace(/^@/, '').replace(/[^A-Za-z0-9._]/g, ''); ig.rel = 'noopener'; links.appendChild(ig); }
+    if (p.site && /^https:\/\//i.test(p.site)) { var st = el('a', 'btn sec', 'Site'); st.href = p.site; st.rel = 'noopener nofollow'; links.appendChild(st); }
+    if (links.childNodes.length) c.appendChild(links);
+    root.appendChild(c);
+    var av = p.avaliacoes && p.avaliacoes.itens || [];
+    if (av.length) {
+      var a = el('div', 'card'); a.appendChild(el('h2', null, 'Avaliações'));
+      av.forEach(function (x) { var d = el('div', 'aval'); d.appendChild(el('b', null, '★'.repeat(Math.max(1, Math.min(5, x.nota || 0))) + ' ' + (x.autor || 'Atleta'))); if (x.texto) d.appendChild(el('p', 'sub', x.texto)); a.appendChild(d); });
+      root.appendChild(a);
+    }
+    cta(root);
+  }).catch(function () { erro(root, 'Sem conexão', 'Não deu para carregar agora. Tente de novo em instantes.'); });
+}
