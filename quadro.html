@@ -1,0 +1,153 @@
+<!doctype html>
+<!--
+  Quadro do dia na TV (B-P25 · B247). Copiar para a raiz do site como quadro.html.
+  Abre com ?k=<chave> (o link que o dono liga no app, em Área Profissional > Espaço > Quadro avançado).
+  Lê a função `publico` (?tipo=quadro), que só devolve o treino de hoje já liberado e o primeiro nome de quem
+  aceitou aparecer no placar. Sem login, sem foto, sem sobrenome. Tudo entra na tela por textContent.
+  Atualiza sozinha a cada 30 segundos; se o placar não couber, troca de página a cada 12 segundos.
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quadro do dia · Ultramacho</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<style>
+:root{--bg:#1A0605;--card:#2a0d0a;--text:#F3ECD8;--sub:#D0C3AC;--acc:#BDD630;--line:#ffffff24}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(70% 45% at 8% 6%,#bdd63026,transparent 70%),radial-gradient(90% 55% at 30% 100%,#8c1e1640,transparent 70%),var(--bg);color:var(--text);font:clamp(15px,1.5vw,26px)/1.4 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;padding:clamp(12px,2vw,36px);gap:clamp(10px,1.4vw,24px);overflow:hidden}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header img{height:clamp(22px,2.6vw,44px);flex:none}
+header .casa{flex:1;min-width:0;font-weight:800;font-size:1.5em;line-height:1.15;overflow-wrap:anywhere}
+header .hora{font-variant-numeric:tabular-nums;color:var(--sub);font-size:1.2em;white-space:nowrap}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(10px,1.4vw,24px)}
+section{background:var(--card);border:1px solid var(--line);border-radius:clamp(14px,1.6vw,28px);padding:clamp(14px,1.8vw,32px);min-height:0;display:flex;flex-direction:column;overflow:hidden}
+h2{margin:0 0 .5em;font-size:.72em;text-transform:uppercase;letter-spacing:.08em;color:var(--sub);font-weight:700}
+.titulo{font-size:1.7em;font-weight:800;line-height:1.15;margin:0 0 .15em;overflow-wrap:anywhere}
+.grupo{display:inline-block;align-self:flex-start;background:var(--acc);color:#1A0605;border-radius:99px;padding:.1em .7em;font-size:.75em;font-weight:700;margin-bottom:.6em}
+.conteudo{white-space:pre-wrap;overflow-wrap:anywhere;flex:1;min-height:0;overflow:hidden;font-size:1.05em}
+.linhas{flex:1;min-height:0;display:flex;flex-direction:column;gap:.3em;overflow:hidden}
+.linha{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto auto;gap:.7em;align-items:baseline;padding:.32em .1em;border-bottom:1px solid var(--line)}
+.linha .pos{color:var(--sub);font-variant-numeric:tabular-nums;text-align:right}
+.linha.top .pos{color:var(--acc);font-weight:800}
+.linha .nome{font-weight:700;overflow-wrap:anywhere}
+.linha .nivel{font-size:.7em;color:var(--sub);border:1px solid var(--line);border-radius:99px;padding:.05em .6em;white-space:nowrap}
+.linha .nivel.rx{color:var(--acc);border-color:var(--acc)}
+.linha .valor{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.vazio{color:var(--sub);margin:auto 0}
+.rodape{display:flex;justify-content:space-between;gap:12px;color:var(--sub);font-size:.68em;flex-wrap:wrap}
+.aviso{margin:auto;max-width:34em;text-align:center}
+.aviso b{display:block;font-size:1.5em;margin-bottom:.3em}
+@media (max-width:760px){header .casa{order:3;flex-basis:100%}header .hora{margin-left:auto}body{overflow:auto;height:auto}main{grid-template-columns:minmax(0,1fr)}section{overflow:visible}.conteudo,.linhas{overflow:visible}}
+</style>
+</head>
+<body>
+<header>
+  <img src="assets/lockup_dark.png" alt="Ultramacho">
+  <div class="casa" id="casa"></div>
+  <div class="hora" id="hora"></div>
+</header>
+<main id="app"></main>
+<div class="rodape"><span>Só aparece o primeiro nome de quem aceitou o placar.</span><span id="pagina"></span><span id="estado"></span></div>
+<script>
+(function () {
+  var API = 'https://ivmgxraaofmmxvdkuahn.supabase.co/functions/v1/publico';
+  var CHAVE = /^[a-z0-9]{16,32}$/;
+  var k = new URLSearchParams(location.search).get('k') || '';
+  var app = document.getElementById('app');
+  var dados = null, pagina = 0, porPagina = 12, estreita = window.matchMedia('(max-width:760px)');
+
+  function el(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; }
+  function limpar(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+  function dois(n) { return String(n).padStart(2, '0'); }
+  function tempo(s) { s = Math.round(Number(s) || 0); var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return h ? h + ':' + dois(m) + ':' + dois(x) : m + ':' + dois(x); }
+  function valor(tipo, i) {
+    var v = Number(i.valor) || 0;
+    if (tipo === 'tempo') return tempo(v);
+    if (tipo === 'rodadas') return i.reps ? i.rodadas + ' rodadas + ' + i.reps : i.rodadas + ' rodadas';
+    if (tipo === 'carga') return String(v).replace('.', ',') + ' kg';
+    if (tipo === 'distancia') return v >= 1000 ? (v / 1000).toFixed(2).replace('.', ',') + ' km' : Math.round(v) + ' m';
+    return v + ' reps';
+  }
+  function nivel(n, t) { return n === 'rx' ? 'RX' : n === 'nivel3' ? (t.nivel3_nome || 'Nível 3') : 'Escalado'; }
+  function relogio() {
+    var a = new Date();
+    document.getElementById('hora').textContent = a.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) + ' · ' + dois(a.getHours()) + ':' + dois(a.getMinutes());
+  }
+  function aviso(titulo, texto) {
+    limpar(app); app.style.display = 'flex';
+    var a = el('div', 'aviso'); a.appendChild(el('b', null, titulo)); a.appendChild(el('span', null, texto)); app.appendChild(a);
+    document.getElementById('pagina').textContent = '';
+  }
+
+  function desenhar() {
+    if (!dados) return;
+    document.getElementById('casa').textContent = dados.espaco || '';
+    document.title = (dados.espaco ? dados.espaco + ' · ' : '') + 'Quadro do dia';
+    var t = dados.treino;
+    if (!t) return aviso('O treino de hoje ainda não saiu', 'Assim que a equipe liberar, ele aparece aqui sozinho.');
+    limpar(app); app.style.display = '';
+
+    var a = el('section');
+    a.appendChild(el('h2', null, 'Treino do dia'));
+    a.appendChild(el('p', 'titulo', t.titulo));
+    if (t.grupo) a.appendChild(el('span', 'grupo', t.grupo));
+    a.appendChild(el('div', 'conteudo', t.conteudo));
+    app.appendChild(a);
+
+    var b = el('section');
+    var placar = dados.placar || [];
+    b.appendChild(el('h2', null, placar.length === 1 ? 'Placar · 1 resultado' : 'Placar · ' + placar.length + ' resultados'));
+    var linhas = el('div', 'linhas'); b.appendChild(linhas); app.appendChild(b);
+    if (!placar.length) { linhas.appendChild(el('p', 'vazio', 'Ninguém lançou resultado ainda. O primeiro nome a aparecer pode ser o seu.')); document.getElementById('pagina').textContent = ''; return; }
+
+    // quantas linhas cabem: mede uma e divide a altura livre (na tela estreita mostra tudo e a página rola)
+    var cabe = placar.length;
+    if (!estreita.matches) {
+      var prova = linha(placar[0], 0, t); linhas.appendChild(prova);
+      var alt = prova.getBoundingClientRect().height + 6; linhas.removeChild(prova);
+      cabe = Math.max(3, Math.floor(linhas.getBoundingClientRect().height / alt));
+    }
+    porPagina = cabe;
+    var total = Math.ceil(placar.length / porPagina);
+    if (pagina >= total) pagina = 0;
+    placar.slice(pagina * porPagina, (pagina + 1) * porPagina).forEach(function (i, n) { linhas.appendChild(linha(i, pagina * porPagina + n, t)); });
+    document.getElementById('pagina').textContent = total > 1 ? 'Página ' + (pagina + 1) + ' de ' + total : '';
+  }
+  function linha(i, pos, t) {
+    var l = el('div', 'linha' + (pos < 3 ? ' top' : ''));
+    l.appendChild(el('span', 'pos', (pos + 1) + 'º'));
+    l.appendChild(el('span', 'nome', i.nome || 'Atleta'));
+    l.appendChild(el('span', 'nivel' + (i.nivel === 'rx' ? ' rx' : ''), nivel(i.nivel, t)));
+    l.appendChild(el('span', 'valor', valor(t.tipo, i)));
+    return l;
+  }
+
+  function buscar() {
+    fetch(API + '?tipo=quadro&k=' + encodeURIComponent(k), { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) { dados = null; aviso('Este link não vale mais', 'Peça o link novo a quem cuida do Espaço: ele fica em Quadro avançado, no app.'); return null; }
+      if (!r.ok) throw new Error('falha');
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
+      dados = j.quadro; desenhar();
+      document.getElementById('estado').textContent = 'Atualizado às ' + dois(new Date().getHours()) + ':' + dois(new Date().getMinutes());
+    }).catch(function () {
+      // sem internet ou servidor fora: mantém o que já está na tela e tenta de novo
+      document.getElementById('estado').textContent = 'Sem conexão. Tentando de novo.';
+      if (!dados) aviso('Sem conexão', 'A TV tenta de novo sozinha em instantes.');
+    });
+  }
+
+  relogio(); setInterval(relogio, 15000);
+  if (!CHAVE.test(k)) { aviso('Link incompleto', 'Abra o link inteiro que aparece em Quadro avançado, no app.'); return; }
+  buscar(); setInterval(buscar, 30000);
+  setInterval(function () { if (dados && dados.treino && (dados.placar || []).length > porPagina) { pagina++; desenhar(); } }, 12000);
+  window.addEventListener('resize', desenhar);
+})();
+</script>
+</body>
+</html>
